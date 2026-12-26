@@ -166,6 +166,24 @@ public class BankFileImportServiceTests
     }
 
     [Fact]
+    public async Task RunTrackedAsync_RecordsTheImportAsProcessing_BeforeRunningIt()
+    {
+        var startedDuringImport = 0;
+        var completedDuringImport = 0;
+
+        await CreateService().RunTrackedAsync("BBVA CSV", "bbva.csv", UserId, _ =>
+        {
+            startedDuringImport = _importLog.Started.Count;
+            completedDuringImport = _importLog.Records.Count;
+            return Task.FromResult(Result.Ok(1));
+        });
+
+        startedDuringImport.Should().Be(1);
+        completedDuringImport.Should().Be(0);
+        _importLog.Records.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task ImportAsync_RecordsImportLogAndRethrows_WhenImportThrows()
     {
         _bbva.Throw = new InvalidOperationException("boom");
@@ -315,9 +333,18 @@ public class BankFileImportServiceTests
     {
         public List<(string Source, string? FileName, int UserId, List<string> Errors)> Records { get; } = [];
 
-        public Task RecordAsync(string source, string? fileName, int userId, ImportStatistics statistics, IEnumerable<string>? errors)
+        public List<ImportLog> Started { get; } = [];
+
+        public Task<ImportLog> StartAsync(string source, string? fileName, int userId)
         {
-            Records.Add((source, fileName, userId, errors?.ToList() ?? []));
+            var log = new ImportLog { Source = source, FileName = fileName, UserId = userId, Status = ImportStatus.Processing };
+            Started.Add(log);
+            return Task.FromResult(log);
+        }
+
+        public Task CompleteAsync(ImportLog importLog, ImportStatistics statistics, IEnumerable<string>? errors)
+        {
+            Records.Add((importLog.Source, importLog.FileName, importLog.UserId, errors?.ToList() ?? []));
             return Task.CompletedTask;
         }
     }

@@ -50,7 +50,7 @@ public interface IBankFileImportService : IService
         int? accountId = null);
 
     /// <summary>
-    /// Esegue un import arbitrario registrandone l'esito in <c>ImportLogs</c> (anche se fallisce o solleva un'eccezione,
+    /// Esegue un import arbitrario registrandolo in <c>ImportLogs</c>, in elaborazione e poi con l'esito (anche se fallisce o solleva un'eccezione,
     /// che viene poi rilanciata).
     /// </summary>
     Task<Result<int>> RunTrackedAsync(string logSource, string? fileName, int userId, Func<ImportStatistics, Task<Result<int>>> import);

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RDS.ExpenseTracker.Domain.Dtos.Requests;
 using RDS.ExpenseTracker.Domain.Entities;
+using RDS.ExpenseTracker.Domain.Enums;
 using RDS.ExpenseTracker.Domain.Repositories;
 
 namespace RDS.ExpenseTracker.Infrastructure.Repositories;
@@ -20,7 +21,16 @@ public class ImportLogRepository : RepositoryBase, IImportLogRepository
         Context.ChangeTracker.Clear();
 
         await Context.ImportLogs.AddAsync(importLog);
-        await Context.SaveChangesAsync();
+        try
+        {
+            await Context.SaveChangesAsync();
+        }
+        catch
+        {
+            // il log non salvato non deve restare pendente: finirebbe nel salvataggio dell'import che segue
+            Context.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public async Task UpdateImportLog(ImportLog importLog)
@@ -32,6 +42,14 @@ public class ImportLogRepository : RepositoryBase, IImportLogRepository
         Context.ImportLogs.Update(importLog);
         await Context.SaveChangesAsync();
     }
+
+    public async Task FailInterruptedImportLogs(int userId, DateTime startedBefore, string errorMessage)
+        => await Context.ImportLogs
+            .Where(l => l.UserId == userId && l.Status == ImportStatus.Processing && l.StartedOn < startedBefore)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(l => l.Status, ImportStatus.Failed)
+                .SetProperty(l => l.CompletedOn, DateTime.UtcNow)
+                .SetProperty(l => l.ErrorMessage, errorMessage));
 
     public async Task<ImportLog?> GetImportLog(int id)
         => await Context.ImportLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id);

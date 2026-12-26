@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from "@angular/core";
+import { MatButton } from "@angular/material/button";
 import { MatIconModule } from "@angular/material/icon";
 import { MatProgressSpinner } from "@angular/material/progress-spinner";
 import { MatTooltip } from "@angular/material/tooltip";
@@ -36,7 +37,7 @@ const COLUMNS: DataTableColumn[] = [
 @Component({
   selector: "app-imports-page",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageContainer, PageHeader, TransactionsTabs, ImportButton, DataTable, MatIconModule, MatProgressSpinner, MatTooltip, RouterLink],
+  imports: [PageContainer, PageHeader, TransactionsTabs, ImportButton, DataTable, MatButton, MatIconModule, MatProgressSpinner, MatTooltip, RouterLink],
   templateUrl: "./imports-page.html",
   styleUrl: "./imports-page.scss",
 })

@@ -80,6 +80,39 @@ export class OneDriveStore {
     });
   }
 
+  /**
+   * Avvia una sincronizzazione se OneDrive è collegato (aggiornamento dello storico import), senza notifiche di esito.
+   * Restituisce il collegamento letto prima dell'avvio, da confrontare con {@link hasSyncedSince}, o null se non è partita.
+   */
+  async syncIfConnected(): Promise<OneDriveConnection | null> {
+    try {
+      const connection = await this.api.get();
+      this.connection.set(connection);
+      if (!connection.available) return null;
+      if (connection.status === "ReconnectRequired") {
+        this.notifications.showError("L'accesso a OneDrive è scaduto: ricollegalo in Impostazioni › Import");
+        return null;
+      }
+      if (connection.status !== "Connected") return null;
+      await this.api.sync();
+      return connection;
+    } catch {
+      // errore già notificato dal layer API
+      return null;
+    }
+  }
+
+  /** true se la sincronizzazione avviata a partire da `previous` è finita (o non può più finire). */
+  async hasSyncedSince(previous: OneDriveConnection): Promise<boolean> {
+    try {
+      const connection = await this.api.get();
+      this.connection.set(connection);
+      return connection.status !== "Connected" || connection.lastSyncOn !== previous.lastSyncOn;
+    } catch {
+      return true;
+    }
+  }
+
   private async run(action: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(true);

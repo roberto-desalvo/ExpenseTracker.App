@@ -7,6 +7,16 @@
   font-weight: 600;
 }
 
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .date {
   font-size: var(--app-text-md);
   font-weight: 600;
@@ -56,8 +66,11 @@
   color: var(--app-text-secondary);
 
   &[data-status="Processing"] {
-    background-color: var(--app-primary-soft);
-    color: var(--app-primary);
+    --status-yellow: #eab308;
+    --mat-progress-spinner-active-indicator-color: currentColor;
+    background-color: color-mix(in srgb, var(--status-yellow) 20%, transparent);
+    /* il giallo mescolato al colore del testo resta leggibile sia in chiaro sia in scuro */
+    color: color-mix(in srgb, var(--status-yellow) 55%, var(--app-text));
   }
 
   &[data-status="Completed"] {

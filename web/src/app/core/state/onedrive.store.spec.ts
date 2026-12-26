@@ -124,6 +124,29 @@ describe("OneDriveStore", () => {
     expect(store.isConnected()).toBe(true);
   });
 
+  it("syncIfConnected queues a sync only when OneDrive is connected", async () => {
+    api.sync.mockResolvedValue(undefined);
+    api.get.mockResolvedValueOnce(connection());
+    expect(await store.syncIfConnected()).toBeNull();
+
+    api.get.mockResolvedValueOnce(connection({ status: "ReconnectRequired" }));
+    expect(await store.syncIfConnected()).toBeNull();
+    expect(showError).toHaveBeenCalledTimes(1);
+    expect(api.sync).not.toHaveBeenCalled();
+
+    api.get.mockResolvedValueOnce(connected);
+    expect(await store.syncIfConnected()).toEqual(connected);
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  });
+
+  it("hasSyncedSince detects the end of the sync from the last sync date", async () => {
+    api.get.mockResolvedValueOnce(connected);
+    expect(await store.hasSyncedSince(connected)).toBe(false);
+
+    api.get.mockResolvedValueOnce({ ...connected, lastSyncOn: "2026-11-10T10:00:00Z" });
+    expect(await store.hasSyncedSince(connected)).toBe(true);
+  });
+
   it("refreshes the state after a manual sync", async () => {
     api.get.mockResolvedValue(connected);
     api.sync.mockResolvedValue(undefined);
