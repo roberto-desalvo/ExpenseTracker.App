@@ -9,7 +9,8 @@ import { ImportLog } from "../models/ImportLog";
 import { AccountsStore } from "./accounts.store";
 import { AccountTypesStore } from "./account-types.store";
 import { CurrentUserStore } from "./current-user.store";
-import { IMPORT_POLL_INTERVAL_MS, ImportsStore } from "./imports.store";
+import { IMPORT_POLL_INTERVAL_MS, IMPORT_SYNC_TIMEOUT_MS, ImportsStore } from "./imports.store";
+import { OneDriveStore } from "./onedrive.store";
 import { TransactionsStore } from "./transactions.store";
 
 const TYPES: AccountType[] = [
@@ -43,6 +44,8 @@ describe("ImportsStore", () => {
   const notifyExternalChange = vi.fn();
   const showSuccess = vi.fn();
   const showError = vi.fn();
+  const syncIfConnected = vi.fn();
+  const hasSyncedSince = vi.fn();
   const isDemo = signal(false);
 
   beforeEach(() => {
@@ -52,6 +55,8 @@ describe("ImportsStore", () => {
     notifyExternalChange.mockReset();
     showSuccess.mockReset();
     showError.mockReset();
+    syncIfConnected.mockReset();
+    hasSyncedSince.mockReset();
     isDemo.set(false);
 
     const typesById = computed(() => new Map(TYPES.map((t) => [t.id, t])));
@@ -62,6 +67,7 @@ describe("ImportsStore", () => {
         { provide: AccountTypesStore, useValue: { all: signal(TYPES), byId: typesById } },
         { provide: CurrentUserStore, useValue: { isDemo } },
         { provide: TransactionsStore, useValue: { notifyExternalChange } },
+        { provide: OneDriveStore, useValue: { syncIfConnected, hasSyncedSince } },
         { provide: NotificationService, useValue: { showSuccess, showError } },
       ],
     });
@@ -123,5 +129,59 @@ describe("ImportsStore", () => {
     expect(notifyExternalChange).not.toHaveBeenCalled();
     // fuori dalla pagina lo storico non viene popolato
     expect(store.logs()).toHaveLength(0);
+  });
+
+  const page = (...items: ImportLog[]) => ({ items, totalCount: items.length, page: 0, pageSize: 20 });
+
+  it("Aggiorna rilegge solo lo storico se OneDrive non è collegato", async () => {
+    query.mockResolvedValue(page(log(1, "Completed")));
+    syncIfConnected.mockResolvedValue(null);
+    store.activate();
+    await vi.advanceTimersByTimeAsync(0);
+
+    await store.refresh();
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS * 3);
+
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(store.isSyncing()).toBe(false);
+  });
+
+  it("Aggiorna segue la sincronizzazione OneDrive e notifica anche gli import conclusi tra due controlli", async () => {
+    syncIfConnected.mockResolvedValue({ status: "Connected" });
+    hasSyncedSince.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+    query.mockResolvedValue(page(log(1, "Completed", 9)));
+    store.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.refresh();
+    expect(store.isSyncing()).toBe(true);
+
+    query.mockResolvedValue(page(log(2, "Processing"), log(1, "Completed", 9)));
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS);
+    expect(store.activeCount()).toBe(1);
+
+    // il 3 non è mai stato visto in elaborazione
+    query.mockResolvedValue(page(log(3, "Completed", 2), log(2, "Completed", 4), log(1, "Completed", 9)));
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS * 2);
+
+    expect(store.isSyncing()).toBe(false);
+    expect(showSuccess).toHaveBeenCalledTimes(2);
+    expect(notifyExternalChange).toHaveBeenCalledTimes(1);
+
+    const calls = query.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL_MS * 3);
+    expect(query).toHaveBeenCalledTimes(calls);
+  });
+
+  it("smette di attendere la sincronizzazione dopo il tempo massimo", async () => {
+    syncIfConnected.mockResolvedValue({ status: "Connected" });
+    hasSyncedSince.mockResolvedValue(false);
+    query.mockResolvedValue(page());
+    store.activate();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.refresh();
+
+    await vi.advanceTimersByTimeAsync(IMPORT_SYNC_TIMEOUT_MS + IMPORT_POLL_INTERVAL_MS);
+
+    expect(store.isSyncing()).toBe(false);
   });
 });

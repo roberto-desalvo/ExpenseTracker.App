@@ -16,6 +16,10 @@ public class ImportJobService : IImportJobService
 {
     private const int MaxPageSize = 100;
 
+    // Oltre la durata massima di una function (30 minuti sul piano Flex Consumption): l'import non è più in esecuzione.
+    public static readonly TimeSpan InterruptedAfter = TimeSpan.FromHours(1);
+    public const string InterruptedMessage = "L'elaborazione si è interrotta.";
+
     private readonly IImportLogRepository _importLogRepository;
     private readonly IAccountRepository _accountRepository;
     private readonly IUserRepository _userRepository;
@@ -157,6 +161,8 @@ public class ImportJobService : IImportJobService
             return Result.Fail(DomainErrors.NotFound("User", userId));
         if (user.IsDemo)
             return Result.Fail(DomainErrors.Forbidden("Imports are not available to the demo user."));
+
+        await _importLogRepository.FailInterruptedImportLogs(userId, DateTime.UtcNow - InterruptedAfter, InterruptedMessage);
 
         var (items, totalCount) = await _importLogRepository.GetPagedImportLogs(request, userId);
         return Result.Ok(new PagedResult<ImportLogDto>

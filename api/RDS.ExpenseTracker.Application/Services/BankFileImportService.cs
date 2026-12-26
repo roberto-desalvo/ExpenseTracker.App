@@ -125,6 +125,7 @@ public class BankFileImportService : IBankFileImportService
     {
         ArgumentNullException.ThrowIfNull(import);
 
+        var importLog = await _importLogService.StartAsync(logSource, fileName, userId);
         var statistics = new ImportStatistics();
         Result<int> result;
 
@@ -134,11 +135,11 @@ public class BankFileImportService : IBankFileImportService
         }
         catch (Exception ex)
         {
-            await _importLogService.RecordAsync(logSource, fileName, userId, statistics, [ex.Message]);
+            await _importLogService.CompleteAsync(importLog, statistics, [ex.Message]);
             throw;
         }
 
-        await _importLogService.RecordAsync(logSource, fileName, userId, statistics,
+        await _importLogService.CompleteAsync(importLog, statistics,
             result.IsFailed ? result.Errors.Select(e => e.Message) : null);
 
         if (result.IsFailed)

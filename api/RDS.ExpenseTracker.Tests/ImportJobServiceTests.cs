@@ -206,6 +206,21 @@ public class ImportJobServiceTests
     }
 
     [Fact]
+    public async Task GetImportLogs_ClosesInterruptedImports_ButNotTheOnesStillRunning()
+    {
+        var now = DateTime.UtcNow;
+        _logs.Logs.Add(new ImportLog { Id = 101, UserId = UserId, Status = ImportStatus.Processing, StartedOn = now.AddHours(-2) });
+        _logs.Logs.Add(new ImportLog { Id = 102, UserId = UserId, Status = ImportStatus.Processing, StartedOn = now.AddMinutes(-5) });
+
+        var result = await CreateService().GetImportLogs(new ImportLogQueryRequest { PageSize = 20 }, UserId);
+
+        var items = result.Value.Items.ToDictionary(i => i.Id);
+        items[101].Status.Should().Be(ImportStatus.Failed);
+        items[101].ErrorMessage.Should().Be(ImportJobService.InterruptedMessage);
+        items[102].Status.Should().Be(ImportStatus.Processing);
+    }
+
+    [Fact]
     public async Task GetImportLogs_IsForbidden_ForTheDemoUser()
     {
         var result = await CreateService().GetImportLogs(new ImportLogQueryRequest { PageSize = 20 }, DemoUserId);
@@ -233,6 +248,17 @@ public class ImportJobServiceTests
             var index = Logs.FindIndex(l => l.Id == importLog.Id);
             Logs[index] = Copy(importLog);
             StatusHistory.Add(importLog.Status);
+            return Task.CompletedTask;
+        }
+
+        public Task FailInterruptedImportLogs(int userId, DateTime startedBefore, string errorMessage)
+        {
+            foreach (var log in Logs.Where(l => l.UserId == userId && l.Status == ImportStatus.Processing && l.StartedOn < startedBefore))
+            {
+                log.Status = ImportStatus.Failed;
+                log.ErrorMessage = errorMessage;
+            }
+
             return Task.CompletedTask;
         }
 

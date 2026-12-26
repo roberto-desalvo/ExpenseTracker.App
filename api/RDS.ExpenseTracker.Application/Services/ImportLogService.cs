@@ -22,29 +22,47 @@ public class ImportLogService : IImportLogService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    public async Task RecordAsync(string source, string? fileName, int userId, ImportStatistics statistics, IEnumerable<string>? errors)
+    public async Task<ImportLog> StartAsync(string source, string? fileName, int userId)
     {
-        ArgumentNullException.ThrowIfNull(statistics);
-
         var now = DateTime.UtcNow;
         var importLog = new ImportLog
         {
             ImportedOn = now,
-            CompletedOn = now,
+            StartedOn = now,
             UserId = userId,
+            Status = ImportStatus.Processing,
             Source = Truncate(source, SourceMaxLength) ?? string.Empty,
             FileName = Truncate(fileName, FileNameMaxLength),
         };
-        ApplyOutcome(importLog, statistics, errors);
 
+        await TrySaveAsync(importLog);
+        return importLog;
+    }
+
+    public async Task CompleteAsync(ImportLog importLog, ImportStatistics statistics, IEnumerable<string>? errors)
+    {
+        ArgumentNullException.ThrowIfNull(importLog);
+        ArgumentNullException.ThrowIfNull(statistics);
+
+        ApplyOutcome(importLog, statistics, errors);
+        importLog.CompletedOn = DateTime.UtcNow;
+
+        await TrySaveAsync(importLog);
+    }
+
+    private async Task TrySaveAsync(ImportLog importLog)
+    {
         try
         {
-            await _importLogRepository.SaveImportLog(importLog);
+            if (importLog.Id == 0)
+                await _importLogRepository.SaveImportLog(importLog);
+            else
+                await _importLogRepository.UpdateImportLog(importLog);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to record import log. Source={Source}, FileName={FileName}, UserId={UserId}",
-                source, fileName, userId);
+            _logger.LogError(ex, "Failed to record import log. Source={Source}, FileName={FileName}, UserId={UserId}, Status={Status}",
+                importLog.Source, importLog.FileName, importLog.UserId, importLog.Status);
         }
     }
 
